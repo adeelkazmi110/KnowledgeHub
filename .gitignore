@@ -1,0 +1,35 @@
+
+## Description
+
+Describe the changes introduced by this PR.
+
+## Related Issue
+
+Reference the related issue, if applicable.
+
+## Type of Change
+
+- [ ] New feature
+- [ ] Bug fix
+- [ ] Refactoring
+- [ ] Documentation
+- [ ] CI/CD or infrastructure
+
+## Implementation Details
+
+Explain the important implementation decisions.
+
+## Testing
+
+- [ ] Unit tests passed
+- [ ] Integration tests passed (if applicable)
+- [ ] Application builds successfully
+- [ ] Manually tested where appropriate
+
+## Checklist
+
+- [ ] Code follows project conventions
+- [ ] No secrets or credentials committed
+- [ ] Documentation updated
+- [ ] No unnecessary dependencies added
+- [ ] Changes reviewed locally
