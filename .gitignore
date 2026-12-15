@@ -33,3 +33,16 @@ Explain the important implementation decisions.
 - [ ] Documentation updated
 - [ ] No unnecessary dependencies added
 - [ ] Changes reviewed locally
+
+uploads/
+apps/api/node_modules/
+# Environment variables
+.env
+.env.*
+
+# Local uploads
+apps/api/uploads/
+
+# Build output
+dist/
+coverage/
