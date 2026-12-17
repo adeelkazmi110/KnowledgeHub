@@ -1,8 +1,9 @@
 export class EmbeddingProviderUnavailableError extends Error {
   constructor(
     message = 'The embedding provider is unavailable. Please try again.',
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = EmbeddingProviderUnavailableError.name;
   }
 }

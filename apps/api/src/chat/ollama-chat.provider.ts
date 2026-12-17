@@ -15,7 +15,8 @@ import {
 const DEFAULT_BASE_URL = 'http://localhost:11434';
 const DEFAULT_MODEL = 'qwen3:1.7b';
 const DEFAULT_TIMEOUT_MS = 120_000;
-const MAX_OUTPUT_TOKENS = 512;
+const DEFAULT_NUM_CTX = 2048;
+const DEFAULT_NUM_PREDICT = 256;
 const TEMPERATURE = 0.2;
 
 @Injectable()
@@ -23,6 +24,8 @@ export class OllamaChatProvider extends ChatModelProvider {
   readonly model: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly numCtx: number;
+  private readonly numPredict: number;
 
   constructor(configService: ConfigService) {
     super();
@@ -39,6 +42,17 @@ export class OllamaChatProvider extends ChatModelProvider {
     this.timeoutMs = this.readPositiveInteger(
       configService.get<string>('OLLAMA_CHAT_TIMEOUT_MS'),
       DEFAULT_TIMEOUT_MS,
+      'OLLAMA_CHAT_TIMEOUT_MS',
+    );
+    this.numCtx = this.readPositiveInteger(
+      configService.get<string>('OLLAMA_CHAT_NUM_CTX'),
+      DEFAULT_NUM_CTX,
+      'OLLAMA_CHAT_NUM_CTX',
+    );
+    this.numPredict = this.readPositiveInteger(
+      configService.get<string>('OLLAMA_CHAT_NUM_PREDICT'),
+      DEFAULT_NUM_PREDICT,
+      'OLLAMA_CHAT_NUM_PREDICT',
     );
   }
 
@@ -57,10 +71,12 @@ export class OllamaChatProvider extends ChatModelProvider {
           format: outputSchema,
           think: false,
           stream: false,
-          keep_alive: '10m',
+          keep_alive: '5m',
           options: {
             temperature: TEMPERATURE,
-            num_predict: MAX_OUTPUT_TOKENS,
+            num_ctx: this.numCtx,
+            num_batch: 128,
+            num_predict: this.numPredict,
           },
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -174,11 +190,12 @@ export class OllamaChatProvider extends ChatModelProvider {
   private readPositiveInteger(
     configuredValue: string | undefined,
     fallback: number,
+    environmentName: string,
   ): number {
     const value =
       configuredValue === undefined ? fallback : Number(configuredValue);
     if (!Number.isInteger(value) || value <= 0) {
-      throw new Error('OLLAMA_CHAT_TIMEOUT_MS must be a positive integer');
+      throw new Error(`${environmentName} must be a positive integer`);
     }
     return value;
   }

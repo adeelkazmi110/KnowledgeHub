@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   EmbeddingDimensionMismatchError,
@@ -16,6 +16,7 @@ const QUERY_PREFIX = 'search_query: ';
 
 @Injectable()
 export class OllamaEmbeddingProvider extends EmbeddingProvider {
+  private readonly logger = new Logger(OllamaEmbeddingProvider.name);
   readonly model: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -72,9 +73,22 @@ export class OllamaEmbeddingProvider extends EmbeddingProvider {
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-    } catch {
+    } catch (error) {
+      const errorName =
+        error instanceof Error ? error.name : 'UnknownError';
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      const isAbortOrTimeout =
+        error instanceof Error &&
+        (error.name === 'AbortError' || error.name === 'TimeoutError');
+      this.logger.warn(
+        `Ollama embedding request failed: endpoint=${this.baseUrl}/api/embed; ` +
+          `name=${errorName}; message=${errorMessage}; ` +
+          `abortOrTimeout=${isAbortOrTimeout}`,
+      );
       throw new EmbeddingProviderUnavailableError(
         'Ollama is unavailable. Ensure it is running and try again.',
+        { cause: error },
       );
     }
 
