@@ -33,6 +33,7 @@ export class RagContextService {
 
   async assemble(dto: RagContextRequestDto) {
     let searchResponse: Awaited<ReturnType<SearchService['search']>>;
+    const searchStart = process.hrtime.bigint();
     try {
       searchResponse = await this.searchService.search({
         query: dto.query,
@@ -51,10 +52,14 @@ export class RagContextService {
         'RAG context retrieval is temporarily unavailable. Please try again.',
       );
     }
+    const searchMs =
+      Number(process.hrtime.bigint() - searchStart) / 1_000_000;
 
     const retrievedChunks = searchResponse.results.length;
     const seenChunkIds = new Set<string>();
     const included: ContextChunk[] = [];
+    let contextFormattingMs = 0;
+    let contextTokenCountingMs = 0;
 
     for (const result of searchResponse.results) {
       if (seenChunkIds.has(result.chunkId)) {
@@ -72,17 +77,31 @@ export class RagContextService {
         distance: result.distance,
         content: result.content,
       };
+      const formattingStart = process.hrtime.bigint();
       const candidateContext = this.formatContext([...included, candidate]);
+      contextFormattingMs +=
+        Number(process.hrtime.bigint() - formattingStart) / 1_000_000;
 
-      if (this.tokenCounter.count(candidateContext) <= dto.maxContextTokens) {
+      const countingStart = process.hrtime.bigint();
+      const candidateTokens = this.tokenCounter.count(candidateContext);
+      contextTokenCountingMs +=
+        Number(process.hrtime.bigint() - countingStart) / 1_000_000;
+      if (candidateTokens <= dto.maxContextTokens) {
         included.push(candidate);
       }
     }
 
+    const finalFormattingStart = process.hrtime.bigint();
     const context =
       included.length > 0 ? this.formatContext(included) : '';
+    contextFormattingMs +=
+      Number(process.hrtime.bigint() - finalFormattingStart) / 1_000_000;
+    const finalCountingStart = process.hrtime.bigint();
+    const contextTokens = context ? this.tokenCounter.count(context) : 0;
+    contextTokenCountingMs +=
+      Number(process.hrtime.bigint() - finalCountingStart) / 1_000_000;
 
-    return {
+    const result = {
       query: dto.query,
       context,
       sources: included.map(
@@ -106,10 +125,43 @@ export class RagContextService {
         retrievedChunks,
         includedChunks: included.length,
         skippedChunks: retrievedChunks - included.length,
-        contextTokens: context ? this.tokenCounter.count(context) : 0,
+        contextTokens,
         maxContextTokens: dto.maxContextTokens,
       },
     };
+    const searchTimings = (
+      searchResponse as typeof searchResponse & {
+        ragTimings?: {
+          documentExistenceMs: number;
+          queryEmbeddingMs: number;
+          chromaCollectionLookupMs: number;
+          chromaCompatibilityCheckMs: number;
+          chromaVectorQueryMs: number;
+          chromaVectorStoreMs: number;
+          postgresChunkLookupMs: number;
+        };
+      }
+    ).ragTimings;
+    Object.defineProperty(result, 'ragTimings', {
+      value: {
+        searchMs,
+        documentExistenceMs: searchTimings?.documentExistenceMs ?? 0,
+        queryEmbeddingMs: searchTimings?.queryEmbeddingMs ?? 0,
+        chromaCollectionLookupMs:
+          searchTimings?.chromaCollectionLookupMs ?? 0,
+        chromaCompatibilityCheckMs:
+          searchTimings?.chromaCompatibilityCheckMs ?? 0,
+        chromaVectorQueryMs: searchTimings?.chromaVectorQueryMs ?? 0,
+        chromaVectorStoreMs: searchTimings?.chromaVectorStoreMs ?? 0,
+        postgresChunkLookupMs: searchTimings?.postgresChunkLookupMs ?? 0,
+        contextFormattingMs,
+        contextTokenCountingMs,
+        contextFormattingAndCountingMs:
+          contextFormattingMs + contextTokenCountingMs,
+      },
+      enumerable: false,
+    });
+    return result;
   }
 
   private formatContext(

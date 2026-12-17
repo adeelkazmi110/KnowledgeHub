@@ -10,5 +10,6 @@ import { RagContextService } from './rag-context.service.js';
   imports: [ChatModule, SearchModule, DocumentsModule],
   controllers: [RagController],
   providers: [RagContextService, RagAnswerService],
+  exports: [RagContextService, RagAnswerService],
 })
 export class RagModule {}

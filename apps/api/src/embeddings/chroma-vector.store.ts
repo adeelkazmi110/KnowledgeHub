@@ -126,25 +126,50 @@ export class ChromaVectorStore extends VectorStore {
       );
     }
 
+    const collectionLookupStart = process.hrtime.bigint();
     const collection = await this.getCollection();
-    await this.assertCompatibleCollection(collection, embedding.length);
+    const chromaCollectionLookupMs =
+      Number(process.hrtime.bigint() - collectionLookupStart) / 1_000_000;
 
+    const compatibilityStart = process.hrtime.bigint();
+    await this.assertCompatibleCollection(collection, embedding.length);
+    const chromaCompatibilityCheckMs =
+      Number(process.hrtime.bigint() - compatibilityStart) / 1_000_000;
+
+    const vectorQueryStart = process.hrtime.bigint();
     const result = await collection.query<StoredVectorMetadata>({
       queryEmbeddings: [embedding],
       nResults: topK,
       ...(documentId ? { where: { documentId } } : {}),
       include: ['metadatas', 'documents', 'distances'],
     });
+    const chromaVectorQueryMs =
+      Number(process.hrtime.bigint() - vectorQueryStart) / 1_000_000;
     const ids = result.ids[0] ?? [];
     const distances = result.distances[0] ?? [];
 
-    return ids.map((id, index) => {
+    const searchResults = ids.map((id, index) => {
       const distance = distances[index];
       if (typeof distance !== 'number' || !Number.isFinite(distance)) {
         throw new Error('Chroma returned an invalid cosine distance');
       }
       return { id, distance };
+    }) as VectorSearchResult[] & {
+      ragTimings?: {
+        chromaCollectionLookupMs: number;
+        chromaCompatibilityCheckMs: number;
+        chromaVectorQueryMs: number;
+      };
+    };
+    Object.defineProperty(searchResults, 'ragTimings', {
+      value: {
+        chromaCollectionLookupMs,
+        chromaCompatibilityCheckMs,
+        chromaVectorQueryMs,
+      },
+      enumerable: false,
     });
+    return searchResults;
   }
 
   async removeObsolete(documentId: string, currentIds: string[]): Promise<void> {

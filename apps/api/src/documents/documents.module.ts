@@ -20,6 +20,11 @@ import { EmbeddingModule } from '../embeddings/embedding.module.js';
     DocumentChunkingService,
     TokenCounterService,
   ],
-  exports: [TokenCounterService],
+  exports: [
+    DocumentsService,
+    DocumentIngestionService,
+    DocumentChunkingService,
+    TokenCounterService,
+  ],
 })
 export class DocumentsModule {}

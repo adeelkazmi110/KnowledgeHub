@@ -31,6 +31,8 @@ export class SearchService {
   ) {}
 
   async search(dto: SearchDocumentsDto) {
+    const documentCheckStart = process.hrtime.bigint();
+    let documentExistenceMs = 0;
     if (dto.documentId) {
       let documentExists: boolean;
       try {
@@ -49,13 +51,19 @@ export class SearchService {
           'Search could not be completed.',
         );
       }
+      documentExistenceMs =
+        Number(process.hrtime.bigint() - documentCheckStart) / 1_000_000;
 
       if (!documentExists) {
         throw new NotFoundException('Document not found');
       }
+    } else {
+      documentExistenceMs =
+        Number(process.hrtime.bigint() - documentCheckStart) / 1_000_000;
     }
 
     let queryEmbedding: number[];
+    const embeddingStart = process.hrtime.bigint();
     try {
       queryEmbedding = await this.embeddingProvider.embedQuery(dto.query);
     } catch (error) {
@@ -80,8 +88,11 @@ export class SearchService {
         'The query embedding service is unavailable. Please try again.',
       );
     }
+    const queryEmbeddingMs =
+      Number(process.hrtime.bigint() - embeddingStart) / 1_000_000;
 
     let vectorResults: VectorSearchResult[];
+    const vectorStart = process.hrtime.bigint();
     try {
       vectorResults = await this.vectorStore.query(
         queryEmbedding,
@@ -102,17 +113,44 @@ export class SearchService {
         'Semantic search is temporarily unavailable. Please try again.',
       );
     }
+    const vectorElapsedMs =
+      Number(process.hrtime.bigint() - vectorStart) / 1_000_000;
+    const timedVectorResults = vectorResults as VectorSearchResult[] & {
+      ragTimings?: {
+        chromaCollectionLookupMs: number;
+        chromaCompatibilityCheckMs: number;
+        chromaVectorQueryMs: number;
+      };
+    };
+    const chromaTimings = timedVectorResults.ragTimings;
 
     if (vectorResults.length === 0) {
-      return {
+      const result = {
         query: dto.query,
         model: this.embeddingProvider.model,
         totalResults: 0,
         results: [],
       };
+      Object.defineProperty(result, 'ragTimings', {
+        value: {
+          documentExistenceMs,
+          queryEmbeddingMs,
+          chromaCollectionLookupMs:
+            chromaTimings?.chromaCollectionLookupMs ?? 0,
+          chromaCompatibilityCheckMs:
+            chromaTimings?.chromaCompatibilityCheckMs ?? 0,
+          chromaVectorQueryMs:
+            chromaTimings?.chromaVectorQueryMs ?? 0,
+          chromaVectorStoreMs: vectorElapsedMs,
+          postgresChunkLookupMs: 0,
+        },
+        enumerable: false,
+      });
+      return result;
     }
 
     let chunks;
+    const postgresStart = process.hrtime.bigint();
     try {
       chunks = await this.prisma.documentChunk.findMany({
         where: {
@@ -145,6 +183,8 @@ export class SearchService {
         'Search source records are temporarily unavailable. Please try again.',
       );
     }
+    const postgresChunkLookupMs =
+      Number(process.hrtime.bigint() - postgresStart) / 1_000_000;
 
     const chunksById = new Map(chunks.map((chunk) => [chunk.id, chunk]));
     const results = vectorResults.flatMap(({ id, distance }) => {
@@ -162,11 +202,27 @@ export class SearchService {
       }];
     });
 
-    return {
+    const result = {
       query: dto.query,
       model: this.embeddingProvider.model,
       totalResults: results.length,
       results,
     };
+    Object.defineProperty(result, 'ragTimings', {
+      value: {
+        documentExistenceMs,
+        queryEmbeddingMs,
+        chromaCollectionLookupMs:
+          chromaTimings?.chromaCollectionLookupMs ?? 0,
+        chromaCompatibilityCheckMs:
+          chromaTimings?.chromaCompatibilityCheckMs ?? 0,
+        chromaVectorQueryMs:
+          chromaTimings?.chromaVectorQueryMs ?? 0,
+        chromaVectorStoreMs: vectorElapsedMs,
+        postgresChunkLookupMs,
+      },
+      enumerable: false,
+    });
+    return result;
   }
 }

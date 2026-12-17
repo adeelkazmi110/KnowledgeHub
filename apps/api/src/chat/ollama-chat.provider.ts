@@ -60,6 +60,7 @@ export class OllamaChatProvider extends ChatModelProvider {
     messages: ChatMessage[],
     outputSchema?: ChatJsonSchema,
   ): Promise<ChatGenerationResult> {
+    const chatRequestStart = process.hrtime.bigint();
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/api/chat`, {
@@ -92,7 +93,10 @@ export class OllamaChatProvider extends ChatModelProvider {
       );
     }
 
+    const fetchElapsedMs =
+      Number(process.hrtime.bigint() - chatRequestStart) / 1_000_000;
     let responseText: string;
+    const responseTextStart = process.hrtime.bigint();
     try {
       responseText = await response.text();
     } catch (error) {
@@ -105,6 +109,9 @@ export class OllamaChatProvider extends ChatModelProvider {
         'The chat model is unavailable. Please try again.',
       );
     }
+    const ollamaChatRequestMs =
+      fetchElapsedMs +
+      Number(process.hrtime.bigint() - responseTextStart) / 1_000_000;
 
     if (!response.ok) {
       if (
@@ -125,6 +132,7 @@ export class OllamaChatProvider extends ChatModelProvider {
       );
     }
 
+    const payloadParseStart = process.hrtime.bigint();
     let payload: unknown;
     try {
       payload = JSON.parse(responseText);
@@ -133,6 +141,8 @@ export class OllamaChatProvider extends ChatModelProvider {
         'The chat model returned an invalid response.',
       );
     }
+    const chatPayloadParseMs =
+      Number(process.hrtime.bigint() - payloadParseStart) / 1_000_000;
 
     if (
       typeof payload !== 'object' ||
@@ -159,10 +169,33 @@ export class OllamaChatProvider extends ChatModelProvider {
       );
     }
 
+    const ollamaTiming: Record<string, number> = {};
+    if (typeof payload === 'object' && payload !== null) {
+      const timingPayload = payload as Record<string, unknown>;
+      for (const field of [
+        'load_duration',
+        'prompt_eval_duration',
+        'eval_duration',
+        'prompt_eval_count',
+        'eval_count',
+      ]) {
+        if (
+          field in timingPayload &&
+          typeof timingPayload[field] === 'number' &&
+          Number.isFinite(timingPayload[field])
+        ) {
+          ollamaTiming[field] = timingPayload[field] as number;
+        }
+      }
+    }
+
     return {
       content: payload.message.content.trim(),
       model: responseModel ?? this.model,
-    };
+      ollamaChatRequestMs,
+      chatPayloadParseMs,
+      ollamaTiming,
+    } as ChatGenerationResult;
   }
 
   private readBaseUrl(value: string): string {

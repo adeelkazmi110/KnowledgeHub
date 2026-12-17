@@ -29,8 +29,8 @@ export class RagController {
         summary: 'Ask a question about indexed documents',
         value: {
           query: 'How does NestJS organize application components?',
-          topK: 5,
-          maxContextTokens: 3000,
+          topK: 4,
+          maxContextTokens: 1200,
         },
       },
     },
@@ -56,7 +56,7 @@ export class RagController {
         ],
         metadata: {
           model: 'qwen3:1.7b',
-          retrievedChunks: 5,
+          retrievedChunks: 4,
           includedChunks: 3,
           contextTokens: 850,
         },
@@ -113,8 +113,8 @@ export class RagController {
         summary: 'Prepare context for a question',
         value: {
           query: 'How does NestJS organize application components?',
-          topK: 5,
-          maxContextTokens: 3000,
+          topK: 4,
+          maxContextTokens: 1200,
         },
       },
       documentFilter: {
@@ -149,11 +149,11 @@ export class RagController {
           },
         ],
         metadata: {
-          retrievedChunks: 5,
+          retrievedChunks: 4,
           includedChunks: 1,
-          skippedChunks: 4,
+          skippedChunks: 3,
           contextTokens: 850,
-          maxContextTokens: 3000,
+          maxContextTokens: 1200,
         },
       },
     },

@@ -24,7 +24,7 @@ export class RagAskRequestDto {
 
   @ApiPropertyOptional({
     description: 'Maximum number of semantically retrieved chunks.',
-    default: 5,
+    default: 4,
     minimum: 1,
     maximum: 20,
   })
@@ -33,11 +33,11 @@ export class RagAskRequestDto {
   @IsInt()
   @Min(1)
   @Max(20)
-  topK = 5;
+  topK = 4;
 
   @ApiPropertyOptional({
     description: 'Maximum token count for the fully formatted context.',
-    default: 3000,
+    default: 1200,
     minimum: 256,
     maximum: 8000,
   })
@@ -46,7 +46,7 @@ export class RagAskRequestDto {
   @IsInt()
   @Min(256)
   @Max(8000)
-  maxContextTokens = 3000;
+  maxContextTokens = 1200;
 
   @ApiPropertyOptional({
     description: 'Restrict retrieval to a single document.',

@@ -164,111 +164,215 @@ export class RagAnswerService {
   ) {}
 
   async answer(dto: RagAskRequestDto) {
-    let preparedContext: Awaited<ReturnType<RagContextService['assemble']>>;
-    try {
-      preparedContext = await this.ragContextService.assemble({
-        query: dto.query,
-        topK: dto.topK,
-        maxContextTokens: dto.maxContextTokens,
-        documentId: dto.documentId,
-      });
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      this.logger.error(
-        'RAG context assembly failed',
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw new ServiceUnavailableException(
-        'Relevant document context could not be prepared. Please try again.',
-      );
-    }
-
-    const metadata = {
-      model: this.chatModelProvider.model,
-      retrievedChunks: preparedContext.metadata.retrievedChunks,
-      includedChunks: preparedContext.metadata.includedChunks,
-      contextTokens: preparedContext.metadata.contextTokens,
+    const totalStart = process.hrtime.bigint();
+    let outcome = 'error';
+    let stage = 'context_assembly';
+    let responseParsingMs = 0;
+    let ollamaChatRequestMs = 0;
+    let chatPayloadParseMs = 0;
+    let ollamaTiming: Record<string, number> = {};
+    let contextTimings:
+      | {
+          documentExistenceMs: number;
+          queryEmbeddingMs: number;
+          chromaCollectionLookupMs: number;
+          chromaCompatibilityCheckMs: number;
+          chromaVectorQueryMs: number;
+          chromaVectorStoreMs: number;
+          postgresChunkLookupMs: number;
+          contextFormattingMs: number;
+          contextTokenCountingMs: number;
+          contextFormattingAndCountingMs: number;
+        }
+      | undefined;
+    let contextMetrics = {
+      retrievedChunks: 0,
+      includedChunks: 0,
+      skippedChunks: 0,
+      contextTokens: 0,
+      configuredContextBudget: dto.maxContextTokens,
     };
 
-    if (!preparedContext.context) {
-      return {
-        query: dto.query,
-        answer: NO_CONTEXT_ANSWER,
-        sources: [],
-        metadata,
-      };
-    }
-
-    const validSources = new Map(
-      preparedContext.sources.map((source) => [source.sourceId, source]),
-    );
-    const validSourceIds = new Set(validSources.keys());
-    if (validSourceIds.size === 0) {
-      throw new ServiceUnavailableException(
-        'Prepared document context has no valid source references.',
-      );
-    }
-
-    let generated: Awaited<ReturnType<ChatModelProvider['generate']>>;
     try {
-      generated = await this.chatModelProvider.generate([
-        { role: 'system', content: SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: `Question:\n${dto.query}\n\n--- BEGIN UNTRUSTED DOCUMENT CONTEXT ---\n${preparedContext.context}\n--- END UNTRUSTED DOCUMENT CONTEXT ---`,
-        },
-      ], createAnswerSchema([...validSourceIds]));
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
+      let preparedContext: Awaited<ReturnType<RagContextService['assemble']>>;
+      try {
+        preparedContext = await this.ragContextService.assemble({
+          query: dto.query,
+          topK: dto.topK,
+          maxContextTokens: dto.maxContextTokens,
+          documentId: dto.documentId,
+        });
+        contextTimings = (
+          preparedContext as typeof preparedContext & {
+            ragTimings?: typeof contextTimings;
+          }
+        ).ragTimings;
+        contextMetrics = {
+          retrievedChunks: preparedContext.metadata.retrievedChunks,
+          includedChunks: preparedContext.metadata.includedChunks,
+          skippedChunks: preparedContext.metadata.skippedChunks,
+          contextTokens: preparedContext.metadata.contextTokens,
+          configuredContextBudget: dto.maxContextTokens,
+        };
+      } catch (error) {
+        if (error instanceof HttpException) {
+          throw error;
+        }
+        this.logger.error(
+          'RAG context assembly failed',
+          error instanceof Error ? error.stack : undefined,
+        );
+        throw new ServiceUnavailableException(
+          'Relevant document context could not be prepared. Please try again.',
+        );
       }
-      this.logger.error(
-        'RAG answer generation failed',
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw new ServiceUnavailableException(
-        'Answer generation is temporarily unavailable. Please try again.',
-      );
-    }
 
-    const structuredAnswer = parseStructuredAnswer(
-      generated.content,
-      validSourceIds,
-    );
-    if (structuredAnswer.status === 'insufficient_context') {
-      return {
-        query: dto.query,
-        answer: INSUFFICIENT_CONTEXT_ANSWER,
-        sources: [],
-        metadata: { ...metadata, model: generated.model },
+      const metadata = {
+        model: this.chatModelProvider.model,
+        retrievedChunks: preparedContext.metadata.retrievedChunks,
+        includedChunks: preparedContext.metadata.includedChunks,
+        contextTokens: preparedContext.metadata.contextTokens,
       };
-    }
 
-    const answerLines = structuredAnswer.claims.map(
-      ({ text, sourceIds }) =>
-        `- ${text} ${sourceIds.map((sourceId) => `[${sourceId}]`).join(' ')}`,
-    );
-    const answer =
-      structuredAnswer.status === 'partial'
-        ? `The retrieved documents provide a partial answer:\n${answerLines.join('\n')}`
-        : answerLines.join('\n');
-    const usedSourceIds = new Set(
-      structuredAnswer.claims.flatMap((claim) => claim.sourceIds),
-    );
+      if (!preparedContext.context) {
+        outcome = 'success';
+        return {
+          query: dto.query,
+          answer: NO_CONTEXT_ANSWER,
+          sources: [],
+          metadata,
+        };
+      }
 
-    return {
-      query: dto.query,
-      answer,
-      sources: [...usedSourceIds].flatMap((sourceId) => {
+      const validSources = new Map(
+        preparedContext.sources.map((source) => [source.sourceId, source]),
+      );
+      const validSourceIds = new Set(validSources.keys());
+      if (validSourceIds.size === 0) {
+        throw new ServiceUnavailableException(
+          'Prepared document context has no valid source references.',
+        );
+      }
+
+      let generated: Awaited<ReturnType<ChatModelProvider['generate']>>;
+      stage = 'ollama_chat';
+      const ollamaChatStart = process.hrtime.bigint();
+      try {
+        generated = await this.chatModelProvider.generate([
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: `Question:\n${dto.query}\n\n--- BEGIN UNTRUSTED DOCUMENT CONTEXT ---\n${preparedContext.context}\n--- END UNTRUSTED DOCUMENT CONTEXT ---`,
+          },
+        ], createAnswerSchema([...validSourceIds]));
+        const generatedTimings = generated as typeof generated & {
+          ollamaChatRequestMs?: number;
+          chatPayloadParseMs?: number;
+          ollamaTiming?: Record<string, number>;
+        };
+        ollamaChatRequestMs = generatedTimings.ollamaChatRequestMs ?? 0;
+        chatPayloadParseMs = generatedTimings.chatPayloadParseMs ?? 0;
+        ollamaTiming = generatedTimings.ollamaTiming ?? {};
+      } catch (error) {
+        ollamaChatRequestMs =
+          Number(process.hrtime.bigint() - ollamaChatStart) / 1_000_000;
+        if (error instanceof HttpException) {
+          throw error;
+        }
+        this.logger.error(
+          'RAG answer generation failed',
+          error instanceof Error ? error.stack : undefined,
+        );
+        throw new ServiceUnavailableException(
+          'Answer generation is temporarily unavailable. Please try again.',
+        );
+      }
+
+      stage = 'response_parsing';
+      const responseParseStart = process.hrtime.bigint();
+      let structuredAnswer: StructuredAnswer;
+      try {
+        structuredAnswer = parseStructuredAnswer(
+          generated.content,
+          validSourceIds,
+        );
+      } finally {
+        responseParsingMs =
+          Number(process.hrtime.bigint() - responseParseStart) / 1_000_000 +
+          chatPayloadParseMs;
+      }
+      if (structuredAnswer.status === 'insufficient_context') {
+        outcome = 'success';
+        return {
+          query: dto.query,
+          answer: INSUFFICIENT_CONTEXT_ANSWER,
+          sources: [],
+          metadata: { ...metadata, model: generated.model },
+        };
+      }
+
+      const answerLines = structuredAnswer.claims.map(
+        ({ text, sourceIds }) =>
+          `- ${text} ${sourceIds.map((sourceId) => `[${sourceId}]`).join(' ')}`,
+      );
+      const answer =
+        structuredAnswer.status === 'partial'
+          ? `The retrieved documents provide a partial answer:\n${answerLines.join('\n')}`
+          : answerLines.join('\n');
+      const usedSourceIds = new Set(
+        structuredAnswer.claims.flatMap((claim) => claim.sourceIds),
+      );
+      const sources = [...usedSourceIds].flatMap((sourceId) => {
         const source = validSources.get(sourceId);
         return source ? [source] : [];
-      }),
-      metadata: {
-        ...metadata,
-        model: generated.model,
-      },
-    };
+      });
+      responseParsingMs =
+        Number(process.hrtime.bigint() - responseParseStart) / 1_000_000 +
+        chatPayloadParseMs;
+
+      outcome = 'success';
+      return {
+        query: dto.query,
+        answer,
+        sources,
+        metadata: {
+          ...metadata,
+          model: generated.model,
+        },
+      };
+    } finally {
+      const totalMs =
+        Number(process.hrtime.bigint() - totalStart) / 1_000_000;
+      this.logger.log(
+        JSON.stringify({
+          event: 'rag_request',
+          outcome,
+          stage,
+          durationsMs: {
+            totalRagMs: totalMs,
+            documentExistenceMs: contextTimings?.documentExistenceMs ?? 0,
+            queryEmbeddingMs: contextTimings?.queryEmbeddingMs ?? 0,
+            chromaCollectionLookupMs:
+              contextTimings?.chromaCollectionLookupMs ?? 0,
+            chromaCompatibilityCheckMs:
+              contextTimings?.chromaCompatibilityCheckMs ?? 0,
+            chromaVectorQueryMs:
+              contextTimings?.chromaVectorQueryMs ?? 0,
+            postgresChunkLookupMs:
+              contextTimings?.postgresChunkLookupMs ?? 0,
+            contextFormattingMs:
+              contextTimings?.contextFormattingMs ?? 0,
+            contextTokenCountingMs:
+              contextTimings?.contextTokenCountingMs ?? 0,
+            contextFormattingAndCountingMs:
+              contextTimings?.contextFormattingAndCountingMs ?? 0,
+            ollamaChatRequestMs,
+            responseParsingAndCitationValidationMs: responseParsingMs,
+          },
+          metrics: contextMetrics,
+          ollamaTiming,
+        }),
+      );
+    }
   }
 }
