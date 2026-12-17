@@ -22,3 +22,13 @@ export * from './enums.js';
  * 
  */
 export type Document = Prisma.DocumentModel
+/**
+ * Model DocumentContent
+ * 
+ */
+export type DocumentContent = Prisma.DocumentContentModel
+/**
+ * Model DocumentChunk
+ * 
+ */
+export type DocumentChunk = Prisma.DocumentChunkModel

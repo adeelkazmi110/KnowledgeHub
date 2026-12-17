@@ -18,3 +18,23 @@ export const DocumentStatus = {
 } as const
 
 export type DocumentStatus = (typeof DocumentStatus)[keyof typeof DocumentStatus]
+
+
+export const ChunkingStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED'
+} as const
+
+export type ChunkingStatus = (typeof ChunkingStatus)[keyof typeof ChunkingStatus]
+
+
+export const EmbeddingStatus = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED'
+} as const
+
+export type EmbeddingStatus = (typeof EmbeddingStatus)[keyof typeof EmbeddingStatus]

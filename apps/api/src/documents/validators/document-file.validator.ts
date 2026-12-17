@@ -12,7 +12,7 @@ export interface DocumentFileInfo {
 }
 
 export function getDocumentFileInfo(
-  file: Express.Multer.File,
+  file: Pick<Express.Multer.File, 'buffer' | 'originalname'>,
 ): DocumentFileInfo | undefined {
   const buffer = file.buffer;
   if (!Buffer.isBuffer(buffer)) {
@@ -60,15 +60,20 @@ export class DocumentFileValidator extends FileValidator<
   }
 }
 
+export function decodePlainText(buffer: Buffer): string {
+  const encoding =
+    buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe
+      ? 'utf-16le'
+      : buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff
+        ? 'utf-16be'
+        : 'utf-8';
+
+  return new TextDecoder(encoding, { fatal: true }).decode(buffer);
+}
+
 function isPlainText(buffer: Buffer): boolean {
   try {
-    const encoding =
-      buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe
-        ? 'utf-16le'
-        : buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff
-          ? 'utf-16be'
-          : 'utf-8';
-    const text = new TextDecoder(encoding, { fatal: true }).decode(buffer);
+    const text = decodePlainText(buffer);
     return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text);
   } catch {
     return false;

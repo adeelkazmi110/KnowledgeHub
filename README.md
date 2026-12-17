@@ -90,6 +90,11 @@ Currently in Milestone 1: Project Foundation.
 
 See [Development Workflow](docs/development-workflow.md) and [Architecture](docs/architecture.md).
 
+## API Documentation
+
+See the [API documentation guide](docs/api/README.md) and the [complete API
+reference](docs/api/API-REFERENCE.md).
+
 ## License
 
 All rights reserved. This is currently a private project.

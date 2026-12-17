@@ -15,6 +15,20 @@ enum DocumentStatus {
   FAILED
 }
 
+enum ChunkingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum EmbeddingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model Document {
   id               String         @id @default(uuid())
   title            String
@@ -24,6 +38,48 @@ model Document {
   mimeType         String?
   fileSize         Int?
   status           DocumentStatus @default(METADATA_ONLY)
+  processingError  String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
+  content          DocumentContent?
+}
+
+model DocumentContent {
+  id               String         @id @default(uuid())
+  documentId       String         @unique
+  extractedText    String         @db.Text
+  pageCount        Int?
+  wordCount        Int
+  extractedAt      DateTime       @default(now())
+  chunkingStatus   ChunkingStatus @default(PENDING)
+  chunkingError    String?
+  chunkCount       Int            @default(0)
+  chunkSize        Int?
+  chunkOverlap     Int?
+  tokenizer        String?
+  chunkingStrategy String?
+  chunkedAt        DateTime?
+  embeddingStatus      EmbeddingStatus @default(PENDING)
+  embeddingError       String?
+  embeddingModel       String?
+  embeddingDimensions Int?
+  embeddingCount      Int             @default(0)
+  embeddedAt          DateTime?
+  document         Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunks           DocumentChunk[]
+}
+
+model DocumentChunk {
+  id                String          @id @default(uuid())
+  documentContentId String
+  chunkIndex        Int
+  content           String          @db.Text
+  tokenCount        Int
+  startChar         Int
+  endChar           Int
+  createdAt         DateTime        @default(now())
+  documentContent   DocumentContent @relation(fields: [documentContentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentContentId, chunkIndex])
+  @@index([createdAt])
 }

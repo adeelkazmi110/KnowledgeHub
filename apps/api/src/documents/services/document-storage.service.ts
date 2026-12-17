@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { DocumentFileExtension } from '../validators/document-file.validator.js';
 
@@ -48,6 +48,10 @@ export class DocumentStorageService {
 
       throw error;
     }
+  }
+
+  async read(storageKey: string): Promise<Buffer> {
+    return readFile(this.resolveStoragePath(storageKey));
   }
 
   private resolveStoragePath(storageKey: string): string {

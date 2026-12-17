@@ -51,7 +51,9 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
-  Document: 'Document'
+  Document: 'Document',
+  DocumentContent: 'DocumentContent',
+  DocumentChunk: 'DocumentChunk'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -79,11 +81,52 @@ export const DocumentScalarFieldEnum = {
   mimeType: 'mimeType',
   fileSize: 'fileSize',
   status: 'status',
+  processingError: 'processingError',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type DocumentScalarFieldEnum = (typeof DocumentScalarFieldEnum)[keyof typeof DocumentScalarFieldEnum]
+
+
+export const DocumentContentScalarFieldEnum = {
+  id: 'id',
+  documentId: 'documentId',
+  extractedText: 'extractedText',
+  pageCount: 'pageCount',
+  wordCount: 'wordCount',
+  extractedAt: 'extractedAt',
+  chunkingStatus: 'chunkingStatus',
+  chunkingError: 'chunkingError',
+  chunkCount: 'chunkCount',
+  chunkSize: 'chunkSize',
+  chunkOverlap: 'chunkOverlap',
+  tokenizer: 'tokenizer',
+  chunkingStrategy: 'chunkingStrategy',
+  chunkedAt: 'chunkedAt',
+  embeddingStatus: 'embeddingStatus',
+  embeddingError: 'embeddingError',
+  embeddingModel: 'embeddingModel',
+  embeddingDimensions: 'embeddingDimensions',
+  embeddingCount: 'embeddingCount',
+  embeddedAt: 'embeddedAt'
+} as const
+
+export type DocumentContentScalarFieldEnum = (typeof DocumentContentScalarFieldEnum)[keyof typeof DocumentContentScalarFieldEnum]
+
+
+export const DocumentChunkScalarFieldEnum = {
+  id: 'id',
+  documentContentId: 'documentContentId',
+  chunkIndex: 'chunkIndex',
+  content: 'content',
+  tokenCount: 'tokenCount',
+  startChar: 'startChar',
+  endChar: 'endChar',
+  createdAt: 'createdAt'
+} as const
+
+export type DocumentChunkScalarFieldEnum = (typeof DocumentChunkScalarFieldEnum)[keyof typeof DocumentChunkScalarFieldEnum]
 
 
 export const SortOrder = {
