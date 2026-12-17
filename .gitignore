@@ -46,3 +46,9 @@ apps/api/uploads/
 # Build output
 dist/
 coverage/
+
+# Python virtual environments
+infra/chroma/.venv*/
+
+# ChromaDB local database and vector data
+infra/chroma/data/
